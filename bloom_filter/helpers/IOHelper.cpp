@@ -12,6 +12,17 @@ using namespace std;
     ios_base::sync_with_stdio(0); \
     cin.tie(0);
 
+// getline that also drops the '\r' of Windows line endings, so it is not read as part of a sequence
+static istream &get_fasta_line(istream &file, string &line)
+{
+    getline(file, line);
+    if (!line.empty() && line.back() == '\r')
+    {
+        line.pop_back();
+    }
+    return file;
+}
+
 // if a seq's length is less than kmer_length than not add it to vector
 void fill_sequences_buff(vector<string> &seqs, const string &filename, u32 kmer_length)
 {
@@ -28,11 +39,11 @@ void fill_sequences_buff(vector<string> &seqs, const string &filename, u32 kmer_
 
     string line;
 
-    while (getline(file, line))
+    while (get_fasta_line(file, line))
     {
         if (!line.empty())
         {
-            getline(file, line);
+            get_fasta_line(file, line);
             if (line.size() >= kmer_length)
             {
                 seqs.push_back(line);
