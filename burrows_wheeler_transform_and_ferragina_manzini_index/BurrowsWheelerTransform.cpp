@@ -1,288 +1,198 @@
 #include "BurrowsWheelerTransform.h"
-#include "Typedefs.h"
 #include "FileHelper.h"
-#include <string.h>
-#include <stdlib.h>
-#include <string>
-#include <unordered_map>
-#include <sstream>
+#include <algorithm>
+#include <iostream>
+#include <map>
+#include <vector>
 
-struct suffix;
-char *generate_column(int *suffix_arr, char *text, uint_t text_len);
-int *generate_suffix_array(char *text, uint_t text_len, char *first_column);
-std::unordered_map<char, int> generate_count_map(char *bwt, uint_t bwt_len);
-char *compress_bwt(char *bwt, uint_t bwt_len);
-uint_t get_num_of_digits(int num);
-void generate_rank_table(const char *pattern, const char *file_name, const char *extension);
-void generate_occurence_table(const char *bwt, const char *file_name, const char *extension);
+static std::vector<int> generate_suffix_array(const std::string &text);
+static std::string generate_bwt(const std::vector<int> &suffix_arr, const std::string &text);
+static std::map<char, int> generate_count_table(const std::string &bwt);
+static std::map<char, int> generate_rank_table(const std::map<char, int> &count_table);
+static void append_number(std::string &out, int num);
+static void append_occurrence_table(std::string &out, const std::string &bwt, const std::map<char, int> &count_table);
+static void append_char_table(std::string &out, const std::map<char, int> &table);
 
-void transform(const char *pattern, const char *index_file)
+void transform(const std::string &text, const char *index_file)
 {
-    uint_t new_pattern_len = strlen(pattern) + 1;
+    const std::string terminated_text = text + '$';
+    const std::vector<int> suffix_arr = generate_suffix_array(terminated_text);
+    const std::string bwt = generate_bwt(suffix_arr, terminated_text);
+    const std::map<char, int> count_table = generate_count_table(bwt);
 
-    char *new_pat = (char *)malloc(sizeof(char) * new_pattern_len);
-    strcpy(new_pat, pattern);
-    new_pat[new_pattern_len - 1] = '$';
-    new_pat[new_pattern_len] = '\0';
-
-    char *first_column = (char *)malloc(sizeof(char) * (new_pattern_len + 2));
-    int *suffix_arr = generate_suffix_array(new_pat, new_pattern_len, first_column);
-    first_column[new_pattern_len + 1] = '\0';
-    write_buffer_1d(first_column, index_file, ".fm", "a");
-
-    char *bwt = generate_column(suffix_arr, new_pat, new_pattern_len);
-    write_buffer_1d(bwt, index_file, ".bwt", "w");
-
-    generate_occurence_table(bwt, index_file, ".fm");
-    generate_rank_table(pattern, index_file, ".fm");
-
-    char **suffix_str_arr = (char **)malloc(sizeof(char *) * (new_pattern_len + 1));
-    for (uint_t i = 0; i < new_pattern_len; i++)
+    std::string fm;
+    append_occurrence_table(fm, bwt, count_table);
+    append_char_table(fm, generate_rank_table(count_table));
+    for (size_t i = 0; i < suffix_arr.size(); i++)
     {
-        int nod = get_num_of_digits(suffix_arr[i]);
-        suffix_str_arr[i] = (char *)malloc(sizeof(char) * (nod + 2));
-        sprintf(suffix_str_arr[i], "%d", suffix_arr[i]);
-        if (i != new_pattern_len - 1)
+        if (i > 0)
         {
-            suffix_str_arr[i][nod] = ',';
-            suffix_str_arr[i][nod + 1] = '\0';
+            fm += ',';
         }
-        else
-        {
-            suffix_str_arr[i][nod] = '\0';
-        }
+        append_number(fm, suffix_arr[i]);
     }
-    suffix_str_arr[new_pattern_len] = (char *)malloc(sizeof(char) * 2);
-    strcpy(suffix_str_arr[new_pattern_len], "\n");
-    write_buffer_2d(suffix_str_arr, new_pattern_len + 1, index_file, ".fm", "a");
+    fm += '\n';
+    append_char_table(fm, count_table);
 
-    // free
-    for (uint_t i = 0; i < new_pattern_len; i++)
-    {
-        free(suffix_str_arr[i]);
-    }
-    free(suffix_str_arr);
-
-    std::unordered_map<char, int> occurence_map = generate_count_map(bwt, new_pattern_len);
-
-    // write count table to file
-    FILE *outfp = NULL;
-    std::stringstream ss;
-    ss << index_file << ".fm";
-    outfp = fopen(ss.str().c_str(), "a");
-
-    if (outfp == NULL)
-    {
-        printf("file cannot be opened...\n");
-        exit(1);
-    }
-
-    std::unordered_map<char, int>::iterator it = occurence_map.begin();
-    while (it != occurence_map.end())
-    {
-        fprintf(outfp, "%c%d", (*it).first, (*it).second);
-        if ((++it) != occurence_map.end())
-        {
-            fprintf(outfp, ",");
-        }
-    }
-    fprintf(outfp, "\n");
-    fclose(outfp);
-    // write count table to file
-
-    // char *compressed_bwt = compress_bwt(bwt, new_pattern_len); // good for large texts and text should not contain any digits
-
-    free(new_pat);
-    free(suffix_arr);
-    free(bwt);
-    free(first_column);
+    const std::string bwt_path = std::string(index_file) + ".bwt";
+    const std::string fm_path = std::string(index_file) + ".fm";
+    write_file(bwt_path, bwt);
+    std::cout << ".bwt index file => " << bwt_path << std::endl;
+    write_file(fm_path, fm);
+    std::cout << ".fm index file => " << fm_path << std::endl;
 }
 
-struct suffix
+// Prefix doubling with counting sort, O(n log n) even for highly repetitive texts.
+// Text must end with a unique '$' that is smaller than all other characters.
+static std::vector<int> generate_suffix_array(const std::string &text)
 {
-public:
-    char *suf; // suffix
-    uint_t i;  // index
-    suffix() : suf(NULL) {}
-    suffix(char *_suf, uint_t _i) : suf(_suf), i(_i) {}
-};
+    const int n = text.length();
+    int num_of_classes = 256;
+    std::vector<int> suffix_arr(n), order(n), rank(n), new_rank(n);
+    std::vector<int> bucket(std::max(num_of_classes, n) + 1);
 
-int cmp(const void *s1, const void *s2)
-{
-    return strcmp(((suffix *)s1)->suf, ((suffix *)s2)->suf);
+    // sort by the first character
+    for (int i = 0; i < n; i++)
+    {
+        rank[i] = (unsigned char)text[i];
+        order[i] = i;
+    }
+
+    for (int k = 0;; k = (k == 0) ? 1 : k * 2)
+    {
+        if (k > 0)
+        {
+            // order by the second half: suffixes without one come first
+            int p = 0;
+            for (int i = n - k; i < n; i++)
+            {
+                order[p++] = i;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                if (suffix_arr[i] >= k)
+                {
+                    order[p++] = suffix_arr[i] - k;
+                }
+            }
+        }
+
+        // stable counting sort by the first half
+        std::fill(bucket.begin(), bucket.begin() + num_of_classes + 1, 0);
+        for (int i = 0; i < n; i++)
+        {
+            bucket[rank[i] + 1]++;
+        }
+        for (int c = 0; c < num_of_classes; c++)
+        {
+            bucket[c + 1] += bucket[c];
+        }
+        for (int i = 0; i < n; i++)
+        {
+            suffix_arr[bucket[rank[order[i]]]++] = order[i];
+        }
+
+        // give equal prefixes the same rank
+        new_rank[suffix_arr[0]] = 0;
+        num_of_classes = 1;
+        for (int i = 1; i < n; i++)
+        {
+            const int a = suffix_arr[i - 1], b = suffix_arr[i];
+            const int a_second = (a + k < n) ? rank[a + k] : -1;
+            const int b_second = (b + k < n) ? rank[b + k] : -1;
+            if (rank[a] != rank[b] || a_second != b_second)
+            {
+                num_of_classes++;
+            }
+            new_rank[b] = num_of_classes - 1;
+        }
+        rank.swap(new_rank);
+
+        if (num_of_classes == n)
+        {
+            return suffix_arr;
+        }
+    }
 }
 
-int *generate_suffix_array(char *text, uint_t text_len, char *first_column)
+static std::string generate_bwt(const std::vector<int> &suffix_arr, const std::string &text)
 {
-    suffix suffix_arr[text_len];
-    int *indexes = (int *)malloc(sizeof(int) * text_len);
-
-    for (uint_t i = 0; i < text_len; i++)
+    std::string bwt(text.length(), '\0');
+    for (size_t i = 0; i < suffix_arr.size(); i++)
     {
-        suffix_arr[i].suf = (text + i);
-        suffix_arr[i].i = i;
+        bwt[i] = text[(suffix_arr[i] == 0) ? text.length() - 1 : suffix_arr[i] - 1];
     }
-
-    qsort(suffix_arr, text_len, sizeof(suffix), cmp);
-
-    for (uint_t i = 0; i < text_len; i++)
-    {
-        first_column[i] = suffix_arr[i].suf[0]; // get first column
-        indexes[i] = suffix_arr[i].i;
-    }
-    first_column[text_len] = '\n';
-
-    return indexes;
-}
-
-char *generate_column(int *suffix_arr, char *text, uint_t text_len)
-{
-    char *bwt = (char *)malloc(sizeof(char) * text_len);
-    for (uint_t i = 0; i < text_len; i++)
-    {
-        int j = suffix_arr[i] - 1;
-        bwt[i] = text[(j < 0) ? (j + text_len) : j];
-    }
-    bwt[text_len] = '\0';
-
     return bwt;
 }
 
-std::unordered_map<char, int> generate_count_map(char *bwt, uint_t bwt_len)
+static std::map<char, int> generate_count_table(const std::string &bwt)
 {
-    std::unordered_map<char, int> occurence_map;
-    for (uint_t i = 0; i < bwt_len; i++)
+    std::map<char, int> table;
+    for (size_t i = 0; i < bwt.length(); i++)
     {
-        if (occurence_map.find(bwt[i]) == occurence_map.end())
-        {
-            occurence_map.insert({bwt[i], 1});
-        }
-        else
-        {
-            ++occurence_map.at(bwt[i]);
-        }
+        table[bwt[i]]++;
     }
-
-    return occurence_map;
+    return table;
 }
 
-char *compress_bwt(char *bwt, uint_t bwt_len)
+static std::map<char, int> generate_rank_table(const std::map<char, int> &count_table)
 {
-    std::stringstream buff;
-
-    for (uint_t i = 0; i < bwt_len; i++)
+    std::map<char, int> table;
+    int row = 0;
+    for (std::map<char, int>::const_iterator it = count_table.begin(); it != count_table.end(); ++it)
     {
-        uint_t j = i;
-        uint_t cnt = 0;
-        while (bwt[i] == bwt[j])
-        {
-            ++j;
-            ++cnt;
-        }
-        i = j - 1; // undo last control
-        buff << cnt << bwt[i];
+        table[it->first] = row;
+        row += it->second;
     }
-
-    uint_t buff_size = buff.str().length();
-    char *compressed_bwt = (char *)malloc(sizeof(char) * buff_size);
-    memcpy(compressed_bwt, buff.str().c_str(), sizeof(char) * buff_size);
-
-    return compressed_bwt;
+    return table;
 }
 
-uint_t get_num_of_digits(int num)
+static void append_number(std::string &out, int num)
 {
-    if (num == 0)
-        return 1;
-    uint_t cnt = 0;
-    while (num != 0)
+    char digits[12];
+    int i = sizeof(digits);
+    do
     {
-        ++cnt;
+        digits[--i] = '0' + num % 10;
         num /= 10;
-    }
-    return cnt;
+    } while (num != 0);
+    out.append(digits + i, sizeof(digits) - i);
 }
 
-void generate_rank_table(const char *pattern, const char *file_name, const char *extension)
+static void append_occurrence_table(std::string &out, const std::string &bwt, const std::map<char, int> &count_table)
 {
-    std::unordered_map<char, int> count_map;
-    uint_t len = strlen(pattern);
-
-    std::stringstream ss;
-    ss << file_name << extension;
-
-    FILE *fp = NULL;
-    fp = fopen(ss.str().c_str(), "a");
-    if (fp == NULL)
+    for (std::map<char, int>::const_iterator it = count_table.begin(); it != count_table.end(); ++it)
     {
-        printf("file cannot be opened...\n");
-        exit(1);
-    }
-
-    for (uint_t i = 0; i < len; i++)
-    {
-        if (count_map.find(pattern[i]) == count_map.end())
+        if (it != count_table.begin())
         {
-            count_map.insert({pattern[i], i});
-            fprintf(fp, "%c%d", pattern[i], i);
-            fprintf(fp, ",");
+            out += '-';
         }
-    }
-    fseek(fp, -1L, SEEK_CUR); // undo last ","
-    fprintf(fp, "\n");
-    fclose(fp);
-}
-
-void generate_occurence_table(const char *bwt, const char *file_name, const char *extension)
-{
-    uint_t bwt_len = strlen(bwt);
-    std::unordered_map<char, int *> table;
-    for (uint_t i = 0; i < bwt_len; i++)
-    {
-        if (table.find(bwt[i]) == table.end())
+        out += it->first;
+        out += ':';
+        int cnt = 0;
+        for (size_t i = 0; i < bwt.length(); i++)
         {
-            int *list = (int *)calloc(bwt_len, sizeof(int));
-            for (uint_t j = 0; j < bwt_len; j++)
+            if (i > 0)
             {
-                if (bwt[i] == bwt[j])
-                {
-                    list[j] = (j > 0) ? list[j - 1] + 1 : 1;
-                }
-                else
-                {
-                    list[j] = (j > 0) ? list[j - 1] : list[j];
-                }
+                out += ',';
             }
-            table.insert({bwt[i], list});
+            cnt += (bwt[i] == it->first);
+            append_number(out, cnt);
         }
     }
+    out += '\n';
+}
 
-    std::stringstream ss;
-    ss << file_name << extension;
-
-    FILE *fp = NULL;
-    fp = fopen(ss.str().c_str(), "w");
-
-    if (fp == NULL)
+static void append_char_table(std::string &out, const std::map<char, int> &table)
+{
+    for (std::map<char, int>::const_iterator it = table.begin(); it != table.end(); ++it)
     {
-        printf("file cannot be opened...\n");
-        exit(1);
-    }
-
-    std::unordered_map<char, int *>::iterator it = table.begin();
-    while (it != table.end())
-    {
-        fprintf(fp, "%c:", (*it).first);
-        for (uint_t i = 0; i < bwt_len; i++)
+        if (it != table.begin())
         {
-            fprintf(fp, "%d", (*it).second[i]);
-            fprintf(fp, ",");
+            out += ',';
         }
-        fseek(fp, -1L, SEEK_CUR); // undo last ","
-        fprintf(fp, "-");
-        ++it;
+        out += it->first;
+        append_number(out, it->second);
     }
-    fseek(fp, -1L, SEEK_CUR); // undo last ","
-    fprintf(fp, "\n");
-    fclose(fp);
+    out += '\n';
 }
