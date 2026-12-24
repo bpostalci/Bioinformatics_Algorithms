@@ -2,6 +2,7 @@
 #include "../data_structures/MyCluster.h"
 #include "../helpers/IOHelper.h"
 #include <iostream>
+#include <map>
 #include <unordered_map>
 #include <sstream>
 #include <limits>
@@ -22,7 +23,8 @@ u32 calc_num_of_nodes(const string &cluster)
 	return result;
 }
 
-void run_algorithm(unordered_map<string, vector<neighbor>> &al)
+// heights: distance from each cluster to its leaves (0 for a single sequence)
+void run_algorithm(map<string, vector<neighbor>> &al, unordered_map<string, double> &heights)
 {
 	// find min distance
 	string min_cluster_name;
@@ -48,9 +50,9 @@ void run_algorithm(unordered_map<string, vector<neighbor>> &al)
 
 	// calculate new name
 	stringstream new_namess;
-	double weight = min_distance / 2;
+	double height = min_distance / 2;
 	string min_neighbor_name = al[min_cluster_name][min_neighbor_index].name;
-	new_namess << leftp << min_cluster_name << doubledot << weight << comma << min_neighbor_name << doubledot << weight << rightp;
+	new_namess << leftp << min_cluster_name << doubledot << height - heights[min_cluster_name] << comma << min_neighbor_name << doubledot << height - heights[min_neighbor_name] << rightp;
 
 	// run upgma formula
 	unordered_map<string, double> common_neighbor_vals;
@@ -85,6 +87,7 @@ void run_algorithm(unordered_map<string, vector<neighbor>> &al)
 
 	string new_name = new_namess.str();
 	al[new_name] = new_neighbors;
+	heights[new_name] = height;
 
 	al.erase(min_cluster_name);
 	al.erase(min_neighbor_name);
@@ -132,7 +135,8 @@ void run_algorithm(unordered_map<string, vector<neighbor>> &al)
 
 void build_UPGMA(double **dm, u32 size, const vector<seq> &seqs, const string &outfile)
 {
-	unordered_map<string, vector<neighbor>> adjacency_list;
+	map<string, vector<neighbor>> adjacency_list; // ordered, so ties are always resolved the same way
+	unordered_map<string, double> heights;
 
 	// populate adjacency list
 	REP(i, 0, size)
@@ -162,7 +166,7 @@ void build_UPGMA(double **dm, u32 size, const vector<seq> &seqs, const string &o
 	}*/
 	while (adjacency_list.size() > 1)
 	{
-		run_algorithm(adjacency_list);
+		run_algorithm(adjacency_list, heights);
 	}
 
 	for (const auto &node : adjacency_list)

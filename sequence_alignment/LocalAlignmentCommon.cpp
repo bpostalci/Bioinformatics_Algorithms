@@ -48,30 +48,34 @@ void output_local_result(score_item **matrix, u32 row, u32 col, char *s1, char *
     stringstream s2_stream(str);
     u32 i = max_i;
     u32 j = max_j;
+    char gap = '\0'; // direction of the affine gap that must be continued, if any
 
     while (i > 0 || j > 0)
     {
-        if (matrix[i][j].pos == '-') // we reached the edge
+        if (matrix[i][j].score == 0) // the local alignment starts here
         {
             break;
         }
 
-        switch (matrix[i][j].pos)
+        const score_item &item = matrix[i][j];
+        char pos = gap != '\0' ? gap : item.pos;
+        gap = '\0';
+
+        switch (pos)
         {
         case 'd':
-            if (s1[i - 1] == s2[j - 1])
-            {
-                s1_stream << s1[i - 1];
-                s2_stream << s2[j - 1];
-            }
+            s1_stream << s1[i - 1];
+            s2_stream << s2[j - 1];
             --i;
             --j;
             break;
         case 'u':
+            gap = item.f_extended ? 'u' : '\0';
             s1_stream << s1[--i];
             s2_stream << '-';
             break;
         case 'l':
+            gap = item.e_extended ? 'l' : '\0';
             s1_stream << '-';
             s2_stream << s2[--j];
             break;
