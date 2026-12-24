@@ -1,10 +1,12 @@
 #include "FileHelper.h"
-#include "Typedefs.h"
 #include "BurrowsWheelerTransform.h"
+#include "FerraginaManziniIndex.h"
 #include <stdio.h>
 #include <string.h>
+#include <chrono>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #define DISPLAY_AND_RETURN(code) ({display_parameters(); return code; })
 
@@ -21,36 +23,37 @@ void display_parameters()
 
 void generate_indexes(const char *index_file)
 {
-    char *text = NULL;
-    fill_buffer((char **)&text, index_file);
+    std::string name, text;
+    read_fasta(index_file, name, text);
     transform(text, index_file);
-   
 }
 
 void search(const char *text_file, const char *pattern_file)
 {
-    char *text = NULL;
-    fill_buffer((char **)&text, text_file);
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
 
-    char ch = 'a';
-    uint_t i = 0;
-    while (ch != '\0')
+    std::string text_name, text, pattern_name, pattern;
+    read_fasta(text_file, text_name, text);
+    read_fasta(pattern_file, pattern_name, pattern);
+
+    const FerraginaManziniIndex index(text_file);
+    const std::vector<int> positions = index.search(pattern);
+
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+
+    if (positions.empty())
     {
-        ch = text[i++];
-        printf("%c", ch);
+        printf("Pattern %s not found in %s.\n", pattern_name.c_str(), text_name.c_str());
     }
-
-    char *pattern = NULL;
-    fill_buffer((char **)&pattern, pattern_file);
-
-    printf("\n\n\n\n\n");
-    i = 0;
-    ch = 'a';
-    while (ch != '\0')
+    else
     {
-        ch = pattern[i++];
-        printf("%c", ch);
+        printf("Pattern %s found in %s %zu times at positions:\n", pattern_name.c_str(), text_name.c_str(), positions.size());
+        for (size_t i = 0; i < positions.size(); i++)
+        {
+            printf("    pos %zu: %d\n", i + 1, positions[i]);
+        }
     }
+    printf("Search completed in %.6f seconds.\n", elapsed.count());
 }
 
 int main(int argc, char **argv)

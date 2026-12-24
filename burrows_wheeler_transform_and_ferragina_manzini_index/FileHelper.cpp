@@ -1,93 +1,115 @@
 #include "FileHelper.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
-#include <sstream>
-#include <iostream>
 
-#define IS_LINEBREAK(ch) (ch == '\n' || ch == '\r')
-
-void write_buffer_2d(char **buffer, uint_t buffer_len, const char *file_path, const char *extension, const char *mode)
+void read_file(const std::string &file_path, std::string &content)
 {
-	std::stringstream sstream;
-	sstream << file_path << extension;
-	std::cout << extension << " index file => " << sstream.str() << std::endl;
-
-	FILE *outfp = NULL;
-	outfp = fopen(sstream.str().c_str(), mode);
-	if (outfp == NULL)
-	{
-		printf("file cannot be opened...\n");
-		exit(1);
-	}
-	for (uint_t i = 0; i < buffer_len; i++)
-	{
-		for (uint_t j = 0; j < strlen(buffer[i]); j++)
-		{
-			fprintf(outfp, "%c", buffer[i][j]);
-		}
-	}
-	fclose(outfp);
-}
-
-void write_buffer_1d(char *buffer, const char *file_path, const char *extension, const char *mode)
-{
-	std::stringstream sstream;
-	sstream << file_path << extension;
-	std::cout << extension << " index file => " << sstream.str() << std::endl;
-
-	FILE *outfp = NULL;
-	outfp = fopen(sstream.str().c_str(), mode);
-	if (outfp == NULL)
-	{
-		printf("file cannot be opened...\n");
-		exit(1);
-	}
-	for (uint_t i = 0; i < strlen(buffer); i++)
-	{
-		fprintf(outfp, "%c", buffer[i]);
-	}
-	fclose(outfp);
-}
-
-void fill_buffer(char **buffer, const char *file_path)
-{
-	FILE *fp = NULL;
-
-	fp = fopen(file_path, "r");
-
+	FILE *fp = fopen(file_path.c_str(), "rb");
 	if (fp == NULL)
 	{
-		printf("file cannot be opened...\n");
+		fprintf(stderr, "%s cannot be opened...\n", file_path.c_str());
 		exit(1);
 	}
 
-	// get number of characters
-	uint_t num_of_chs = 0;
-	char ch;
-	while (!feof(fp))
+	content.clear();
+	char chunk[65536];
+	size_t len;
+	while ((len = fread(chunk, 1, sizeof(chunk), fp)) > 0)
 	{
-		ch = fgetc(fp);
-		if (!(IS_LINEBREAK(ch) || ch == EOF))
-		{
-			num_of_chs++;
-		}
+		content.append(chunk, len);
 	}
-	*buffer = (char *)malloc(sizeof(char) * num_of_chs + 1);
-
-	rewind(fp);
-
-	// fill buffer
-	int i = 0;
-	while (!feof(fp))
-	{
-		ch = fgetc(fp);
-		if (!(IS_LINEBREAK(ch) || ch == EOF))
-		{
-			*(*buffer + i++) = ch;
-		}
-	}
-	*(*buffer + i) = '\0';
-
+	bool failed = ferror(fp);
 	fclose(fp);
+	if (failed)
+	{
+		fprintf(stderr, "%s cannot be read...\n", file_path.c_str());
+		exit(1);
+	}
+}
+
+void write_file(const std::string &file_path, const std::string &content)
+{
+	FILE *fp = fopen(file_path.c_str(), "wb");
+	if (fp == NULL)
+	{
+		fprintf(stderr, "%s cannot be opened...\n", file_path.c_str());
+		exit(1);
+	}
+	bool failed = fwrite(content.data(), 1, content.length(), fp) != content.length();
+	failed = (fclose(fp) != 0) || failed;
+	if (failed)
+	{
+		fprintf(stderr, "%s cannot be written...\n", file_path.c_str());
+		exit(1);
+	}
+}
+
+void read_fasta(const char *file_path, std::string &name, std::string &sequence)
+{
+	std::string content;
+	read_file(file_path, content);
+
+	name.clear();
+	sequence.clear();
+	bool has_header = false;
+
+	size_t pos = 0;
+	while (pos < content.length())
+	{
+		size_t end = content.find('\n', pos);
+		if (end == std::string::npos)
+		{
+			end = content.length();
+		}
+
+		if (content[pos] == '>')
+		{
+			if (has_header || !sequence.empty())
+			{
+				fprintf(stderr, "%s must contain a single sequence\n", file_path);
+				exit(1);
+			}
+			has_header = true;
+
+			size_t i = pos + 1;
+			while (i < end && isspace((unsigned char)content[i]))
+			{
+				i++;
+			}
+			while (i < end && !isspace((unsigned char)content[i]))
+			{
+				name += content[i++];
+			}
+		}
+		else
+		{
+			for (size_t i = pos; i < end; i++)
+			{
+				unsigned char ch = content[i];
+				if (isspace(ch))
+				{
+					continue;
+				}
+				// also keeps the '$' terminator of the BWT out of the sequence
+				if (!isalpha(ch))
+				{
+					fprintf(stderr, "%s contains an invalid character: '%c'\n", file_path, ch);
+					exit(1);
+				}
+				sequence += ch;
+			}
+		}
+		pos = end + 1;
+	}
+
+	if (sequence.empty())
+	{
+		fprintf(stderr, "%s does not contain a sequence\n", file_path);
+		exit(1);
+	}
+	if (name.empty())
+	{
+		name = file_path;
+	}
 }

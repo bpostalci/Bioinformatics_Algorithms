@@ -1,7 +1,9 @@
 #pragma once
 
-#include "Typedefs.h"
+#include <string>
 
-void fill_buffer(char **buffer, const char *file_path);
-void write_buffer_1d(char *buffer, const char *file_path, const char *extension, const char *mode);
-void write_buffer_2d(char **buffer, uint_t buffer_len, const char *file_path, const char *extension, const char *mode);
+// reads a single-sequence FASTA file. The name is the first word of the '>' line
+// (the file path if there is no such line), the sequence is all other lines joined.
+void read_fasta(const char *file_path, std::string &name, std::string &sequence);
+void read_file(const std::string &file_path, std::string &content);
+void write_file(const std::string &file_path, const std::string &content);
