@@ -3,10 +3,39 @@
  **/
 
 #include "Bloomfilter.h"
+#include <algorithm>
 
 #define REP(i, a, b) for (u64 i = a; i < b; i++)
 
 using namespace std;
+
+static char complement(char ch)
+{
+    switch (ch)
+    {
+    case 'A':
+        return 'T';
+    case 'C':
+        return 'G';
+    case 'G':
+        return 'C';
+    case 'T':
+        return 'A';
+    default:
+        return ch;
+    }
+}
+
+// DNA is double-stranded, so a kmer and its reverse complement are represented by the lexicographically smaller one
+static string canonical_kmer(const string &kmer)
+{
+    string reverse_complement(kmer.rbegin(), kmer.rend());
+    for (char &ch : reverse_complement)
+    {
+        ch = complement(ch);
+    }
+    return min(kmer, reverse_complement);
+}
 
 void bloomfilter::_alloc_bitvector()
 {
@@ -37,7 +66,7 @@ void bloomfilter::generate(vector<string> seqs)
         // iterate through kmers
         REP(j, 0, limit)
         {
-            string kmer = seq.substr(j, _kmer_len);
+            string kmer = canonical_kmer(seq.substr(j, _kmer_len));
             ++_indexed_kmers;
             // populate bitvector
             for (const function<HASH_FUNC_SIGN>& func : _hash_funcs)
@@ -64,7 +93,7 @@ u32 bloomfilter::query(vector<string> query_seqs)
         REP(j, 0, limit)
         {
             bool exists = true;
-            string kmer = seq.substr(j, _kmer_len);
+            string kmer = canonical_kmer(seq.substr(j, _kmer_len));
             ++_scanned_kmers;
 
             // test if kmer exists in bloomfilter

@@ -11,6 +11,8 @@ struct score_item
 {
   int score;
   char pos;
+  bool e_extended; // affine only: the gap in s1 ending here extends a gap that is already open
+  bool f_extended; // affine only: the gap in s2 ending here extends a gap that is already open
 };
 
 const int score_matrix[4][4] =

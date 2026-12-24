@@ -10,6 +10,8 @@ struct score_item
 {
     int score;
     char pos;
+    bool e_extended; // the gap in s1 ending here extends a gap that is already open
+    bool f_extended; // the gap in s2 ending here extends a gap that is already open
 };
 
 #define MAX(a, b) (a > b ? a : b)
@@ -69,14 +71,14 @@ double needleman_wunsch_affine_align(const char *s1, const char *s2, int match, 
     {
         matrix_s[i][0].score = gapopen + i * gapext;
         matrix_s[i][0].pos = '-';
-        matrix_e[i][0] = matrix_s[i][0].score;
+        matrix_e[i][0] = -1000000; // no gap in s1 can end in the first column
         matrix_f[i][0] = 0;
     }
     for (i = 1; i < s2_len + 1; i++)
     {
         matrix_s[0][i].score = gapopen + i * gapext;
         matrix_s[0][i].pos = '-';
-        matrix_f[0][i] = matrix_s[0][i].score;
+        matrix_f[0][i] = -1000000; // no gap in s2 can end in the first row
         matrix_e[0][i] = 0;
     }
 
@@ -85,8 +87,14 @@ double needleman_wunsch_affine_align(const char *s1, const char *s2, int match, 
     {
         for (u32 j = 1; j < s2_len + 1; j++)
         {
-            matrix_e[i][j] = MAX((matrix_e[i][j - 1] + gapext), (matrix_s[i][j - 1].score + gapopen + gapext));
-            matrix_f[i][j] = MAX((matrix_f[i - 1][j] + gapext), (matrix_s[i - 1][j].score + gapopen + gapext));
+            int e_open = matrix_s[i][j - 1].score + gapopen + gapext;
+            int e_extend = matrix_e[i][j - 1] + gapext;
+            matrix_e[i][j] = MAX(e_extend, e_open);
+            matrix_s[i][j].e_extended = e_extend > e_open;
+            int f_open = matrix_s[i - 1][j].score + gapopen + gapext;
+            int f_extend = matrix_f[i - 1][j] + gapext;
+            matrix_f[i][j] = MAX(f_extend, f_open);
+            matrix_s[i][j].f_extended = f_extend > f_open;
             bool is_match = true;
             int match_mismatch;
             if (s1[i - 1] == s2[j - 1])
@@ -143,6 +151,7 @@ double needleman_wunsch_affine_align(const char *s1, const char *s2, int match, 
 double calculate_edit_distance(score_item **m, u32 i, u32 j) // i = row, j = col
 {
     int distance = 0;
+    char gap = '\0'; // direction of the gap that must be continued, if any
 
     while (i > 0 || j > 0)
     {
@@ -161,7 +170,11 @@ double calculate_edit_distance(score_item **m, u32 i, u32 j) // i = row, j = col
             break;
         }
 
-        switch (m[i][j].pos)
+        const score_item &item = m[i][j];
+        char pos = gap != '\0' ? gap : item.pos;
+        gap = '\0';
+
+        switch (pos)
         {
         case 'm':
             --i;
@@ -173,10 +186,12 @@ double calculate_edit_distance(score_item **m, u32 i, u32 j) // i = row, j = col
             --j;
             break;
         case 'u':
+            gap = item.f_extended ? 'u' : '\0';
             ++distance;
             --i;
             break;
         case 'l':
+            gap = item.e_extended ? 'l' : '\0';
             ++distance;
             --j;
             break;
