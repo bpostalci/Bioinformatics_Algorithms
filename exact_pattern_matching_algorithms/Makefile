@@ -23,4 +23,4 @@ RabinKarpSearch.o: RabinKarpSearch.cpp
 
 .PHONY: clean
 clean:
-	rm $(objects) $(exe)
+	rm -f $(objects) $(exe)

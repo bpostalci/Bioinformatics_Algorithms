@@ -17,4 +17,4 @@ BurrowsWheelerTransform.o: BurrowsWheelerTransform.cpp
 
 .PHONY: clean
 clean:
-	rm $(objects) $(exe)
+	rm -f $(objects) $(exe)

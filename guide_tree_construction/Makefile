@@ -21,6 +21,11 @@ objects/NeedlemanWunschAffineAlignment.o: algos/NeedlemanWunschAffineAlignment.c
 objects/MYUPGMA.o: algos/MYUPGMA.cpp data_structures/MyCluster.h
 	$(c) -c algos/MYUPGMA.cpp -o objects/MYUPGMA.o
 
+$(objects): | objects
+
+objects:
+	mkdir -p objects
+
 .PHONY: clean
 clean:
-	rm $(objects) $(exe)
+	rm -f $(objects) $(exe)

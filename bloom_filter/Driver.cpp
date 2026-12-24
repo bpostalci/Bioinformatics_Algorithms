@@ -23,10 +23,10 @@ struct prg_options
 static const char *help =
     "usage: bloomFilter [option] ... [arg]\n\
 Options and arguments:\n\
---ref        or -f  [<filename>.fasta]  : FASTA-formatted file that contains the sequences to index.\n\
---query      or -o  [<filename>.fasta]  : FASTA-formatted file that contains the sequences to search in reference.\n\
---kmer       or -m  [number]            : kmer length.\n\
---bloomsize  or -g  [number]            : Size of the Bloom filter bit vector in bytes\n";
+--ref        or -r  [<filename>.fasta]  : FASTA-formatted file that contains the sequences to index.\n\
+--query      or -q  [<filename>.fasta]  : FASTA-formatted file that contains the sequences to search in reference.\n\
+--kmer       or -k  [number]            : kmer length.\n\
+--bloomsize  or -b  [number]            : Size of the Bloom filter bit vector in bytes\n";
 
 int main(int argc, char **argv)
 {
@@ -37,7 +37,8 @@ int main(int argc, char **argv)
       {"ref", required_argument, NULL, 'r'},
       {"query", required_argument, NULL, 'q'},
       {"kmer", required_argument, NULL, 'k'},
-      {"bloomsize", required_argument, NULL, 'b'}};
+      {"bloomsize", required_argument, NULL, 'b'},
+      {NULL, 0, NULL, 0}};
 
   int c, option_index = 0;
   while ((c = getopt_long(argc, argv, optstring, long_options, &option_index)) != -1)

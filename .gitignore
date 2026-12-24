@@ -1,3 +1,5 @@
 *.o
 *.zip
 .idea
+*.exe
+__pycache__/

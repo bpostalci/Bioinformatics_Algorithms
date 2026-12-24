@@ -6,6 +6,7 @@
 #include <time.h>
 #include <iostream>
 #include <functional>
+#include <limits>
 #include <algorithm>
 #include "Typedefs.h"
 #include "BruteForceSearch.h"
