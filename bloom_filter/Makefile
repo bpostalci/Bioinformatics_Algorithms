@@ -28,4 +28,4 @@ objects/FNV.o: $(wildcard $(fnv_path)/*)  data_structures/Typedefs.h
 
 .PHONY: clean
 clean:
-	rm $(targets) $(exe)
+	rm -f $(targets) $(exe)

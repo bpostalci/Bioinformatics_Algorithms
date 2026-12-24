@@ -35,9 +35,9 @@ SmithWatermanAffineAlignment.o: SmithWatermanAffineAlignment.cpp
 
 .PHONY: clean
 clean:
-	rm $(objects) $(exe)
+	rm -f $(objects) $(exe)
 
 .PHONY: alnclean
 alnclean:
-	rm $(alns)
+	rm -f $(alns)
 
